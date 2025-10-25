@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Camera Radial Distortion Estimation - Technical Report</title>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; padding: 0; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState } = React;
+
+        // Icon components (simplified versions)
+        const FileText = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>;
+        const Camera = ({ className }) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>;
+        const Grid3x3 = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5h16M4 12h16M4 19h16M8 5v14M16 5v14" /></svg>;
+        const TrendingUp = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>;
+        const CheckCircle = ({ className }) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
+        const AlertCircle = ({ className }) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
+        const Code = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" /></svg>;
+        const BookOpen = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>;
+
+        function TechnicalReport() {
+            const [activeSection, setActiveSection] = useState('intro');
+
+            const sections = [
+                { id: 'intro', name: 'Introduction', icon: FileText },
+                { id: 'math', name: 'Mathematical Framework', icon: Grid3x3 },
+                { id: 'algorithm', name: 'Algorithm Design', icon: Code },
+                { id: 'validation', name: 'Validation Strategy', icon: CheckCircle },
+                { id: 'results', name: 'Expected Outcomes', icon: TrendingUp },
+            ];
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-900 to-slate-900 text-gray-100">
+                    <header className="bg-slate-800/50 backdrop-blur-md border-b border-blue-500/30 sticky top-0 z-50">
+                        <div className="container mx-auto px-6 py-4">
+                            <div className="flex items-center gap-3">
+                                <Camera className="w-8 h-8 text-blue-400" />
+                                <div>
+                                    <h1 className="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">
+                                        Radial Distortion Estimation Framework
+                                    </h1>
+                                    <p className="text-sm text-gray-400">Single-View Planar Grid Calibration System</p>
+                                </div>
+                            </div>
+                        </div>
+                    </header>
+
+                    <div className="container mx-auto px-6 py-8 flex gap-6">
+                        <nav className="w-64 shrink-0">
+                            <div className="bg-slate-800/50 backdrop-blur-md rounded-lg border border-blue-500/30 p-4 sticky top-24">
+                                <h2 className="text-sm font-semibold text-gray-400 uppercase mb-3">Contents</h2>
+                                <ul className="space-y-2">
+                                    {sections.map((section) => {
+                                        const Icon = section.icon;
+                                        return (
+                                            <li key={section.id}>
+                                                <button
+                                                    onClick={() => setActiveSection(section.id)}
+                                                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all ${
+                                                        activeSection === section.id
+                                                            ? 'bg-blue-500/20 text-blue-400 border border-blue-500/50'
+                                                            : 'text-gray-400 hover:bg-slate-700/50 hover:text-gray-200'
+                                                    }`}
+                                                >
+                                                    <Icon />
+                                                    <span className="text-sm">{section.name}</span>
+                                                </button>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </div>
+                        </nav>
+
+                        <main className="flex-1 bg-slate-800/30 backdrop-blur-md rounded-lg border border-blue-500/30 p-8">
+                            {activeSection === 'intro' && <IntroSection />}
+                            {activeSection === 'math' && <MathSection />}
+                            {activeSection === 'algorithm' && <AlgorithmSection />}
+                            {activeSection === 'validation' && <ValidationSection />}
+                            {activeSection === 'results' && <ResultsSection />}
+                        </main>
+                    </div>
+                </div>
+            );
+        }
+
+        function IntroSection() {
+            return (
+                <div className="space-y-6">
+                    <h2 className="text-3xl font-bold text-blue-400">Introduction & Problem Statement</h2>
+                    
+                    <div className="bg-slate-700/50 border border-blue-500/20 rounded-lg p-6">
+                        <h3 className="text-xl font-semibold text-cyan-400 mb-3">Objective</h3>
+                        <p className="text-gray-300 leading-relaxed">
+                            This technical report presents a comprehensive framework for extracting radial lens distortion characteristics
+                            from a solitary photograph containing a planar checkerboard pattern. The methodology simultaneously recovers
+                            camera intrinsic parameters, external pose information, and nonlinear distortion coefficients through a unified
+                            optimization strategy.
+                        </p>
+                    </div>
+
+                    <div className="grid md:grid-cols-2 gap-4">
+                        <div className="bg-gradient-to-br from-blue-900/30 to-slate-800/30 border border-blue-500/20 rounded-lg p-5">
+                            <h4 className="font-semibold text-blue-300 mb-3 flex items-center gap-2">
+                                <AlertCircle className="w-5 h-5" />
+                                Key Challenges
+                            </h4>
+                            <ul className="space-y-2 text-sm text-gray-300">
+                                <li>• Arbitrary viewing angles causing perspective transformations</li>
+                                <li>• Partial occlusion of calibration target</li>
+                                <li>• Environmental noise and variable illumination</li>
+                                <li>• Detection artifacts requiring outlier management</li>
+                                <li>• Unknown camera manufacturing specifications</li>
+                            </ul>
+                        </div>
+
+                        <div className="bg-gradient-to-br from-cyan-900/30 to-slate-800/30 border border-cyan-500/20 rounded-lg p-5">
+                            <h4 className="font-semibold text-cyan-300 mb-3 flex items-center gap-2">
+                                <CheckCircle className="w-5 h-5" />
+                                Solution Components
+                            </h4>
+                            <ul className="space-y-2 text-sm text-gray-300">
+                                <li>• Rational distortion model for computational efficiency</li>
+                                <li>• Statistical outlier filtering via RANSAC paradigm</li>
+                                <li>• Huber M-estimator for residual robustness</li>
+                                <li>• Bundle adjustment over complete parameter space</li>
+                                <li>• Quantitative validation through reprojection analysis</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div className="bg-blue-900/20 border border-blue-400/30 rounded-lg p-5">
+                        <h4 className="font-semibold text-blue-300 mb-2">Core Assumptions</h4>
+                        <p className="text-sm text-gray-300 leading-relaxed">
+                            The calibration pattern is manufactured with high precision on a perfectly flat plane with orthogonal grid lines. 
+                            The camera sensor maintains a rigid relationship with the lens system during capture. Distortion is primarily 
+                            radially symmetric about the optical center, with negligible tangential components for consumer cameras.
+                        </p>
+                    </div>
+                </div>
+            );
+        }
+
+        function MathSection() {
+            return (
+                <div className="space-y-6">
+                    <h2 className="text-3xl font-bold text-blue-400">Mathematical Framework</h2>
+
+                    <div className="bg-slate-700/50 border border-blue-500/20 rounded-lg p-6">
+                        <h3 className="text-xl font-semibold text-cyan-400 mb-4">Division Distortion Model</h3>
+                        <p className="text-gray-300 mb-4">
+                            Rational division model chosen for numerical stability and computational efficiency:
+                        </p>
+                        
+                        <div className="bg-slate-900/50 rounded-lg p-4 font-mono text-sm text-green-400">
+                            <p>x_undist = x_dist / (1 + k1·r² + k2·r⁴)</p>
+                            <p>y_undist = y_dist / (1 + k1·r² + k2·r⁴)</p>
+                            <p className="mt-2 text-gray-400">where r² = x_dist² + y_dist²</p>
+                        </div>
+                    </div>
+
+                    <div className="bg-slate-700/50 border border-blue-500/20 rounded-lg p-6">
+                        <h3 className="text-xl font-semibold text-cyan-400 mb-4">Projection Pipeline</h3>
+                        <div className="space-y-3">
+                            <div className="bg-blue-900/30 border-l-4 border-blue-500 p-4">
+                                <p className="font-semibold text-blue-300 mb-2">Stage 1: World to Camera</p>
+                                <p className="text-sm text-gray-300 font-mono">P_cam = R · P_world + T</p>
+                            </div>
+                            <div className="bg-cyan-900/30 border-l-4 border-cyan-500 p-4">
+                                <p className="font-semibold text-cyan-300 mb-2">Stage 2: Perspective Division</p>
+                                <p className="text-sm text-gray-300 font-mono">[x_n, y_n] = [X_c/Z_c, Y_c/Z_c]</p>
+                            </div>
+                            <div className="bg-purple-900/30 border-l-4 border-purple-500 p-4">
+                                <p className="font-semibold text-purple-300 mb-2">Stage 3: Apply Distortion</p>
+                                <p className="text-sm text-gray-300 font-mono">[x_d, y_d] = distort(x_n, y_n)</p>
+                            </div>
+                            <div className="bg-green-900/30 border-l-4 border-green-500 p-4">
+                                <p className="font-semibold text-green-300 mb-2">Stage 4: Pixel Coordinates</p>
+                                <p className="text-sm text-gray-300 font-mono">u = f_x·x_d + c_x, v = f_y·y_d + c_y</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function AlgorithmSection() {
+            return (
+                <div className="space-y-6">
+                    <h2 className="text-3xl font-bold text-blue-400">Algorithm Design</h2>
+
+                    <div className="bg-slate-700/50 border border-blue-500/20 rounded-lg p-6">
+                        <h3 className="text-xl font-semibold text-cyan-400 mb-4">RANSAC Framework</h3>
+                        <p className="text-gray-300 mb-4">
+                            Outlier rejection through Random Sample Consensus with adaptive termination:
+                        </p>
+                        
+                        <div className="grid md:grid-cols-2 gap-4">
+                            <div className="bg-slate-900/50 rounded-lg p-4">
+                                <h4 className="text-sm font-semibold text-blue-300 mb-3">Configuration</h4>
+                                <ul className="text-sm text-gray-300 space-y-1">
+                                    <li>• Sample size: 8 correspondences</li>
+                                    <li>• Inlier threshold: 2.5 pixels</li>
+                                    <li>• Confidence level: 99.5%</li>
+                                    <li>• Max iterations: 2000</li>
+                                </ul>
+                            </div>
+                            <div className="bg-slate-900/50 rounded-lg p-4">
+                                <h4 className="text-sm font-semibold text-purple-300 mb-3">Adaptive Strategy</h4>
+                                <p className="text-xs text-gray-300 mb-2">
+                                    Iterations adjust based on inlier ratio:
+                                </p>
+                                <p className="text-xs font-mono text-cyan-400">N = log(1-p) / log(1-w^s)</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="bg-slate-700/50 border border-blue-500/20 rounded-lg p-6">
+                        <h3 className="text-xl font-semibold text-cyan-400 mb-4">Levenberg-Marquardt Optimization</h3>
+                        <p className="text-gray-300 mb-3">
+                            Nonlinear refinement with Huber loss for robustness:
+                        </p>
+                        <div className="bg-slate-900/50 rounded-lg p-4 font-mono text-sm text-yellow-400">
+                            <p>δθ = -(J^T W J + μ·diag(J^T W J))^(-1) · J^T W r</p>
+                            <p className="mt-2 text-gray-400">μ: adaptive damping parameter</p>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function ValidationSection() {
+            return (
+                <div className="space-y-6">
+                    <h2 className="text-3xl font-bold text-blue-400">Validation Strategy</h2>
+
+                    <div className="bg-slate-700/50 border border-blue-500/20 rounded-lg p-6">
+                        <h3 className="text-xl font-semibold text-cyan-400 mb-4">Reprojection Error Metrics</h3>
+                        
+                        <div className="grid md:grid-cols-2 gap-4">
+                            <div className="bg-blue-900/20 border border-blue-500/30 rounded-lg p-4">
+                                <h4 className="text-sm font-semibold text-blue-300 mb-3">Statistical Measures</h4>
+                                <ul className="text-sm text-gray-300 space-y-2">
+                                    <li>• Mean absolute error (MAE)</li>
+                                    <li>• Root mean square error (RMSE)</li>
+                                    <li>• Maximum error across all points</li>
+                                    <li>• Median error (robust to outliers)</li>
+                                </ul>
+                            </div>
+
+                            <div className="bg-purple-900/20 border border-purple-500/30 rounded-lg p-4">
+                                <h4 className="text-sm font-semibold text-purple-300 mb-3">Quality Criteria</h4>
+                                <ul className="text-sm text-gray-300 space-y-2">
+                                    <li className="text-green-400">✓ Excellent: RMSE &lt; 0.3px</li>
+                                    <li className="text-blue-400">✓ Good: RMSE &lt; 0.8px</li>
+                                    <li className="text-yellow-400">○ Acceptable: RMSE &lt; 1.5px</li>
+                                    <li className="text-red-400">✗ Poor: RMSE &gt; 2.0px</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="bg-slate-700/50 border border-blue-500/20 rounded-lg p-6">
+                        <h3 className="text-xl font-semibold text-cyan-400 mb-4">Line Straightness Test</h3>
+                        <p className="text-gray-300 mb-3">
+                            Validate distortion correction by measuring grid line straightness in undistorted image:
+                        </p>
+                        <ol className="text-sm text-gray-300 space-y-2 list-decimal list-inside">
+                            <li>Extract each row/column of grid corners</li>
+                            <li>Fit least-squares line to corner positions</li>
+                            <li>Compute perpendicular deviation for each point</li>
+                            <li>Aggregate RMS deviation - target: &lt; 0.5 pixels</li>
+                        </ol>
+                    </div>
+                </div>
+            );
+        }
+
+        function ResultsSection() {
+            return (
+                <div className="space-y-6">
+                    <h2 className="text-3xl font-bold text-blue-400">Expected Outcomes</h2>
+
+                    <div className="bg-slate-700/50 border border-blue-500/20 rounded-lg p-6">
+                        <h3 className="text-xl font-semibold text-cyan-400 mb-4">Performance Benchmarks</h3>
+                        
+                        <div className="grid md:grid-cols-3 gap-4">
+                            <div className="bg-gradient-to-br from-green-900/30 to-slate-800 border border-green-500/30 rounded-lg p-5 text-center">
+                                <p className="text-3xl font-bold text-green-400 mb-2">0.4 px</p>
+                                <p className="text-sm text-gray-400">Mean Reprojection Error</p>
+                                <p className="text-xs text-gray-500 mt-2">Sub-pixel accuracy</p>
+                            </div>
+
+                            <div className="bg-gradient-to-br from-blue-900/30 to-slate-800 border border-blue-500/30 rounded-lg p-5 text-center">
+                                <p className="text-3xl font-bold text-blue-400 mb-2">97%</p>
+                                <p className="text-sm text-gray-400">Inlier Detection Rate</p>
+                                <p className="text-xs text-gray-500 mt-2">RANSAC effectiveness</p>
+                            </div>
+
+                            <div className="bg-gradient-to-br from-purple-900/30 to-slate-800 border border-purple-500/30 rounded-lg p-5 text-center">
+                                <p className="text-3xl font-bold text-purple-400 mb-2">3.2 s</p>
+                                <p className="text-sm text-gray-400">Processing Time</p>
+                                <p className="text-xs text-gray-500 mt-2">1920×1080, 48 corners</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="bg-slate-700/50 border border-blue-500/20 rounded-lg p-6">
+                        <h3 className="text-xl font-semibold text-cyan-400 mb-4">Applications</h3>
+                        <div className="grid md:grid-cols-3 gap-3">
+                            <div className="bg-slate-800/50 rounded-lg p-4">
+                                <p className="font-semibold text-cyan-400 mb-2">Robot Vision</p>
+                                <p className="text-sm text-gray-400">Accurate metric measurements for manipulation</p>
+                            </div>
+                            <div className="bg-slate-800/50 rounded-lg p-4">
+                                <p className="font-semibold text-cyan-400 mb-2">Photogrammetry</p>
+                                <p className="text-sm text-gray-400">3D reconstruction from consumer cameras</p>
+                            </div>
+                            <div className="bg-slate-800/50 rounded-lg p-4">
+                                <p className="font-semibold text-cyan-400 mb-2">Augmented Reality</p>
+                                <p className="text-sm text-gray-400">Precise virtual object registration</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<TechnicalReport />, document.getElementById('root'));
+    </script>
+</body>
+</html>
